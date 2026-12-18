@@ -263,6 +263,15 @@
     border-radius:14px;padding:13px 16px;font-weight:700;margin-bottom:18px;text-align:center}
   .form-error.show{display:block}
   .submit-btn{width:100%}
+  .btn-outline{background:rgba(255,255,255,.7);border:1.5px solid var(--gold);
+    color:var(--burgundy);box-shadow:0 8px 20px rgba(176,138,62,.22)}
+  .btn-outline:hover{background:#fffdf8}
+  .cancel-btn{width:100%;margin-top:12px;display:none}
+  .cancel-btn.show{display:inline-flex}
+  .edit-note{max-width:520px;margin:0 auto 24px;background:rgba(255,255,255,.65);
+    border:1px dashed var(--gold);border-radius:16px;padding:14px 18px;
+    line-height:1.9;color:var(--muted);font-size:.98rem}
+  .edit-note strong{color:var(--burgundy)}
   .thanks{display:none;text-align:center}
   .thanks.show{display:block}
   .thanks .heart{font-size:3rem;color:var(--rose);line-height:1}
@@ -564,6 +573,9 @@
       <p style="color:var(--muted);line-height:1.95;margin:0 auto 26px;max-width:460px">
         يسعدنا معرفة إن كنتم ستشاركوننا الفرحة،<br />فضلًا أكّدوا حضوركم من هنا.
       </p>
+      <p class="edit-note"><strong>سبق وأكّدتم حضوركم وتريدون التعديل؟</strong><br />
+        املأوا النموذج بنفس الاسم وأرسلوه من جديد — دون بريد إلكتروني —
+        وسنعتمد آخر نسخة تصلنا منكم.</p>
 
       <form id="rsvpForm" novalidate>
         <div class="form-error" id="formError" role="alert"></div>
@@ -614,7 +626,8 @@
         </div>
 
         <button class="btn btn-burgundy submit-btn" type="submit" id="submitBtn">إرسال تأكيد الحضور</button>
-        <p class="hint">بضغطة واحدة يصلنا تأكيدكم ويُحفظ عندنا مباشرة</p>
+        <button class="btn btn-outline cancel-btn" type="button" id="cancelEditBtn">إلغاء التعديل</button>
+        <p class="hint" id="submitHint">بضغطة واحدة يصلنا تأكيدكم ويُحفظ عندنا مباشرة</p>
       </form>
 
       <div class="thanks" id="thanks" aria-live="polite">
@@ -622,6 +635,14 @@
         <h3 id="thanksTitle">شكرًا لكم!</h3>
         <p id="thanksMsg">وصلنا تأكيدكم، وفرحتنا تكتمل بوجودكم.</p>
         <div class="summary" id="thanksSummary"></div>
+        <button class="btn btn-outline" type="button" id="editBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg>
+          تعديل تأكيدي
+        </button>
+        <p class="hint" style="max-width:440px;margin:14px auto 0">
+          غيّرتم رأيكم أو عدد مرافقيكم لاحقًا؟ افتحوا الدعوة من جديد وأرسلوا
+          التأكيد بنفس الاسم — دون بريد إلكتروني — وسنعتمد آخر نسخة تصلنا.
+        </p>
       </div>
     </div>
   </section>
@@ -1088,6 +1109,9 @@
   /* ----- RSVP ----- */
   var attendance = null; /* "حاضر" | "غير حاضر" */
   var companions = 0;
+  var savedCompanions = 0; /* restored if the guest toggles back to حاضر */
+  var editing = false;     /* true while re-opening a sent confirmation */
+  var lastSubmission = null; /* snapshot of the last sent confirmation */
   var attYes = document.getElementById("attYes"),
       attNo  = document.getElementById("attNo"),
       compVal = document.getElementById("compVal"),
@@ -1103,20 +1127,30 @@
     compPlus.disabled = !attending;
     compMinus.disabled = !attending;
     compField.style.opacity = attending ? "1" : ".45";
-    if(!attending){ companions = 0; compVal.textContent = "0"; }
+    if(!attending){
+      savedCompanions = companions;
+      companions = 0; compVal.textContent = "0";
+    } else if(companions === 0 && savedCompanions > 0){
+      companions = savedCompanions;
+      compVal.textContent = companions;
+    }
   }
   attYes.addEventListener("click", function(){ setAttendance("حاضر"); });
   attNo.addEventListener("click", function(){ setAttendance("غير حاضر"); });
   compPlus.addEventListener("click", function(){
-    if(companions < 10){ companions++; compVal.textContent = companions; }
+    if(companions < 10){ companions++; savedCompanions = companions; compVal.textContent = companions; }
   });
   compMinus.addEventListener("click", function(){
-    if(companions > 0){ companions--; compVal.textContent = companions; }
+    if(companions > 0){ companions--; savedCompanions = companions; compVal.textContent = companions; }
   });
 
   var form = document.getElementById("rsvpForm"),
       formError = document.getElementById("formError"),
-      submitBtn = document.getElementById("submitBtn");
+      submitBtn = document.getElementById("submitBtn"),
+      submitHint = document.getElementById("submitHint"),
+      cancelEditBtn = document.getElementById("cancelEditBtn"),
+      editBtn = document.getElementById("editBtn"),
+      thanksBox = document.getElementById("thanks");
 
   form.addEventListener("submit", function(e){
     e.preventDefault();
@@ -1127,6 +1161,16 @@
       document.getElementById("fSongLink").value.trim()
     ].filter(function(v){ return v; });
     var song = songParts.join(" - ");
+    var snapshot = {
+      name: name,
+      attendance: attendance,
+      companions: companions,
+      songTitle: document.getElementById("fSong").value.trim(),
+      songArtist: document.getElementById("fArtist").value.trim(),
+      songLink: document.getElementById("fSongLink").value.trim(),
+      song: song
+    };
+    var wasEdit = editing;
 
     if(!name || !attendance){
       formError.textContent = !name
@@ -1148,7 +1192,9 @@
     body.append("entry.1193476147", song);
 
     /* One tap saves the confirmation straight to the sheet; no
-       WhatsApp step for the guest. */
+       WhatsApp step and no email for the guest. An edit is sent the
+       same way under the same name, and the latest version received
+       is the one that counts. */
     fetch("https://docs.google.com/forms/d/e/1FAIpQLSdMnYuJNZPkQy2nyTNXFce58ssYufVyYMd8nsPaFTBz_NscyQ/formResponse", {
       method: "POST",
       mode: "no-cors",
@@ -1156,34 +1202,76 @@
       headers: {"Content-Type": "application/x-www-form-urlencoded"},
       body: body.toString()
     }).then(function(){
-      showThanks(name, song);
+      lastSubmission = snapshot;
+      showThanks(snapshot, wasEdit);
     }).catch(function(){
       submitBtn.disabled = false;
-      submitBtn.textContent = "إرسال تأكيد الحضور";
+      submitBtn.textContent = wasEdit ? "حفظ التعديل" : "إرسال تأكيد الحضور";
       formError.textContent = "تعذّر إرسال التأكيد، فضلًا تحققوا من الاتصال وحاولوا مرة أخرى.";
       formError.classList.add("show");
       formError.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
     });
   });
 
-  function showThanks(name, song){
-    var attending = attendance === "حاضر";
-    document.getElementById("thanksTitle").textContent =
-      attending ? "شكرًا لكم، نراكم في الفرح!" : "شكرًا لإخبارنا";
-    document.getElementById("thanksMsg").textContent = attending
-      ? "وصلنا تأكيد حضوركم وحُفظ عندنا، وفرحتنا تكتمل بوجودكم معنا."
-      : "وصلنا ردّكم وحُفظ عندنا، سنفتقدكم في يومنا، ودعاؤكم يصلنا.";
+  function showThanks(snapshot, wasEdit){
+    var attending = snapshot.attendance === "حاضر";
+    document.getElementById("thanksTitle").textContent = wasEdit
+      ? "تم تحديث تأكيدكم، شكرًا لكم!"
+      : (attending ? "شكرًا لكم، نراكم في الفرح!" : "شكرًا لإخبارنا");
+    document.getElementById("thanksMsg").textContent = wasEdit
+      ? "وصلنا تعديلكم وحُفظ عندنا، وسنعتمد هذه النسخة الأخيرة."
+      : (attending
+        ? "وصلنا تأكيد حضوركم وحُفظ عندنا، وفرحتنا تكتمل بوجودكم معنا."
+        : "وصلنا ردّكم وحُفظ عندنا، سنفتقدكم في يومنا، ودعاؤكم يصلنا.");
 
-    var lines = ["الاسم: " + name, "الحضور: " + attendance];
-    if(attending) lines.push("عدد المرافقين: " + companions);
-    if(song) lines.push("أغنية مقترحة: " + song);
+    var lines = ["الاسم: " + snapshot.name, "الحضور: " + snapshot.attendance];
+    if(attending) lines.push("عدد المرافقين: " + snapshot.companions);
+    if(snapshot.song) lines.push("أغنية مقترحة: " + snapshot.song);
     document.getElementById("thanksSummary").textContent = lines.join("\n");
 
+    editing = false;
+    submitBtn.disabled = false;
+    submitBtn.textContent = "إرسال تأكيد الحضور";
+    cancelEditBtn.classList.remove("show");
     form.style.display = "none";
-    var thanks = document.getElementById("thanks");
-    thanks.classList.add("show");
-    thanks.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
+    thanksBox.classList.add("show");
+    thanksBox.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
   }
+
+  /* Re-open the form pre-filled with the last sent confirmation so the
+     guest can change attendance or companions and send again — no
+     email needed, the newest version is the one that counts. */
+  editBtn.addEventListener("click", function(){
+    if(!lastSubmission) return;
+    editing = true;
+    document.getElementById("fName").value = lastSubmission.name;
+    document.getElementById("fSong").value = lastSubmission.songTitle;
+    document.getElementById("fArtist").value = lastSubmission.songArtist;
+    document.getElementById("fSongLink").value = lastSubmission.songLink;
+    savedCompanions = lastSubmission.companions;
+    companions = lastSubmission.companions;
+    compVal.textContent = companions;
+    setAttendance(lastSubmission.attendance);
+    formError.classList.remove("show");
+    submitBtn.disabled = false;
+    submitBtn.textContent = "حفظ التعديل";
+    submitHint.textContent =
+      "عدّلوا ما تريدون ثم اضغطوا «حفظ التعديل» — لا حاجة لبريد إلكتروني، وسنعتمد آخر نسخة تصلنا.";
+    cancelEditBtn.classList.add("show");
+    thanksBox.classList.remove("show");
+    form.style.display = "";
+    form.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"start"});
+  });
+
+  cancelEditBtn.addEventListener("click", function(){
+    editing = false;
+    cancelEditBtn.classList.remove("show");
+    formError.classList.remove("show");
+    submitHint.textContent = "بضغطة واحدة يصلنا تأكيدكم ويُحفظ عندنا مباشرة";
+    form.style.display = "none";
+    thanksBox.classList.add("show");
+    thanksBox.scrollIntoView({behavior: reduced ? "auto" : "smooth", block:"center"});
+  });
   /* ----- Guestbook (دفتر التهاني) ----- */
   var gbForm = document.getElementById("gbForm"),
       gbError = document.getElementById("gbError"),
