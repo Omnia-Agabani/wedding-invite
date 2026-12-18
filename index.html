@@ -614,6 +614,7 @@
         </div>
 
         <button class="btn btn-burgundy submit-btn" type="submit" id="submitBtn">إرسال تأكيد الحضور</button>
+        <p class="hint">بضغطة واحدة يُحفظ تأكيدكم ويُفتح واتساب ورسالتكم جاهزة للإرسال</p>
       </form>
 
       <div class="thanks" id="thanks" aria-live="polite">
@@ -621,7 +622,7 @@
         <h3 id="thanksTitle">شكرًا لكم!</h3>
         <p id="thanksMsg">وصلنا تأكيدكم، وفرحتنا تكتمل بوجودكم.</p>
         <div class="summary" id="thanksSummary"></div>
-        <p>للتأكيد أيضًا عبر واتساب، اضغطوا الزر التالي وسيصلنا تأكيدكم مباشرة:</p>
+        <p>فتحنا لكم واتساب ورسالة التأكيد جاهزة، وإن لم يفتح معكم اضغطوا الزر التالي:</p>
         <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" style="margin-top:10px">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
           إرسال التأكيد عبر واتساب
@@ -1144,6 +1145,9 @@
     submitBtn.disabled = true;
     submitBtn.textContent = "جارٍ الإرسال…";
 
+    var waUrl = "https://wa.me/971551592214?text=" +
+      encodeURIComponent(waMessage(name, song));
+
     var body = new URLSearchParams();
     body.append("entry.341591712", name);
     body.append("entry.166071705", attendance);
@@ -1151,19 +1155,41 @@
     body.append("entry.204856024", "");
     body.append("entry.1193476147", song);
 
+    /* One tap does both: this saves the confirmation to the sheet
+       (keepalive lets it finish even as WhatsApp takes over)… */
     fetch("https://docs.google.com/forms/d/e/1FAIpQLSdMnYuJNZPkQy2nyTNXFce58ssYufVyYMd8nsPaFTBz_NscyQ/formResponse", {
       method: "POST",
       mode: "no-cors",
+      keepalive: true,
       headers: {"Content-Type": "application/x-www-form-urlencoded"},
       body: body.toString()
     }).then(function(){
-      showThanks(name, song, true);
+      showThanks(name, song, true, waUrl);
     }).catch(function(){
-      showThanks(name, song, false);
+      showThanks(name, song, false, waUrl);
     });
+
+    /* …and this opens WhatsApp with the message ready, in the same
+       tap, so the browser does not block it as a pop-up and no
+       second button press is needed. If a new tab is blocked,
+       go to WhatsApp in this tab instead; the save is already
+       on its way. */
+    var waWin = window.open(waUrl, "_blank");
+    if(!waWin) window.location.href = waUrl;
   });
 
-  function showThanks(name, song, saved){
+  function waMessage(name, song){
+    var attending = attendance === "حاضر";
+    return "سلام عليكم\n" +
+      "الف مبروك للعروسين\n" +
+      "انا " + name + "\n" +
+      (attending
+        ? "واؤكد تواجدي معكم في يومكم الجميل ومعي " + companions + " شخص"
+        : "واعتذر عن عدم تواجدي معكم في يومكم الجميل، وأتمنى لكم كل الفرح") +
+      (song ? "\nأغنية أحب مشاركتكم بها ونسمعها كلنا في الحفلة: " + song : "");
+  }
+
+  function showThanks(name, song, saved, waUrl){
     var attending = attendance === "حاضر";
     document.getElementById("thanksTitle").textContent =
       attending ? "شكرًا لكم، نراكم في الفرح!" : "شكرًا لإخبارنا";
@@ -1171,21 +1197,15 @@
       ? (attending
           ? "وصلنا تأكيد حضوركم، وفرحتنا تكتمل بوجودكم معنا."
           : "وصلنا ردّكم، سنفتقدكم في يومنا، ودعاؤكم يصلنا.")
-      : "تعذّر حفظ التأكيد تلقائيًا، فضلًا أرسلوه عبر زر واتساب التالي ليصلنا مباشرة.";
+      : "تعذّر حفظ التأكيد تلقائيًا، فضلًا أرسلوا رسالة واتساب التي فُتحت لكم ليصلنا مباشرة.";
 
     var lines = ["الاسم: " + name, "الحضور: " + attendance];
     if(attending) lines.push("عدد المرافقين: " + companions);
     if(song) lines.push("أغنية مقترحة: " + song);
     document.getElementById("thanksSummary").textContent = lines.join("\n");
 
-    var waText = "السلام عليكم، أنا " + name + ".\n" +
-      (attending
-        ? "أؤكد حضوري حفل زفاف أمنية وعوض يوم الاثنين 15 مارس 2027 في WHITE PLAZA بالمعادي."
-        : "أعتذر عن عدم حضور حفل زفاف أمنية وعوض يوم الاثنين 15 مارس 2027، وأتمنى لكم كل الفرح.") +
-      (attending ? "\nعدد المرافقين: " + companions : "") +
-      (song ? "\nأغنية أحب مشاركتكم بها ونسمعها كلنا في الحفلة: " + song : "");
-    document.getElementById("waBtn").href =
-      "https://wa.me/971551592214?text=" + encodeURIComponent(waText);
+    /* Fallback only, in case WhatsApp did not open on its own. */
+    document.getElementById("waBtn").href = waUrl;
 
     form.style.display = "none";
     var thanks = document.getElementById("thanks");
